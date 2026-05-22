@@ -1,0 +1,49 @@
+version: '3.9'
+
+services:
+
+  # ── API ──────────────────────────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: promociones-api
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    env_file: .env
+    environment:
+      DB_HOST: sqlserver      # nombre del servicio dentro de la red
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - promociones-net
+
+  # ── SQL Server ───────────────────────────────────────────────────────────────
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: promociones-db
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_SA_PASSWORD: '${DB_PASSWORD}'   # lee del .env
+      MSSQL_PID: Developer
+    ports:
+      - '1433:1433'
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -No -Q "SELECT 1" || exit 1
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - promociones-net
+
+volumes:
+  sqlserver_data:
+
+networks:
+  promociones-net:
+    driver: bridge
