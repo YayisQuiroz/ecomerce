@@ -1,0 +1,60 @@
+version: '3.9'
+
+services:
+
+  # ─────────────────────────────────────────────
+  # Microservicio API Envíos (Node.js / Express)
+  # ─────────────────────────────────────────────
+  api-envios:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nexsmart-envios-api:v1.0
+    container_name: nexsmart_envios_api
+    restart: unless-stopped
+    ports:
+      - "5003:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DB_HOST=postgres_central
+      - DB_PORT=5432
+      - DB_NAME=envios_db
+      - DB_USER=postgres
+      - DB_PASSWORD=Buss1ness.2026
+    depends_on:
+      postgres_central:
+        condition: service_healthy
+    networks:
+      - nexsmart_network
+
+  # ─────────────────────────────────────────────
+  # Base de datos PostgreSQL compartida
+  # ─────────────────────────────────────────────
+  postgres_central:
+    image: postgres:16-alpine
+    container_name: nexsmart_postgres_central
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: envios_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Buss1ness.2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d envios_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nexsmart_network
+
+networks:
+  nexsmart_network:
+    external: true
+
+volumes:
+  postgres_data:

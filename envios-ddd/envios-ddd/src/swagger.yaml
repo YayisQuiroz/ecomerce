@@ -1,0 +1,688 @@
+openapi: 3.0.3
+info:
+  title: Microservicio de Envíos
+  description: |
+    API REST para gestión de envíos, rastreo e incidencias.
+    
+    **Autenticación:** El API Gateway valida el JWT. Este microservicio 
+    requiere únicamente el header `x-user-id` con el ID del usuario autenticado.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Desarrollo local
+
+components:
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdEnvioPath:
+      name: idEnvio
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  headers:
+    XUserId:
+      description: ID del usuario autenticado (enviado por el API Gateway)
+      schema:
+        type: integer
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    Catalogo:
+      type: object
+      properties:
+        Id:          { type: string, format: uuid }
+        Descripcion: { type: string }
+        Estatus:     { type: integer }
+        FechaCreacion:     { type: string, format: date-time }
+        FechaModificacion: { type: string, format: date-time }
+    CatalogoInput:
+      type: object
+      required: [Descripcion]
+      properties:
+        Descripcion: { type: string }
+    Envio:
+      type: object
+      properties:
+        Id:               { type: string, format: uuid }
+        NumeroGuia:       { type: string }
+        CostoEnvio:       { type: number }
+        Notas:            { type: string }
+        FechaEntregaReal: { type: string, format: date-time }
+        Estatus:          { type: integer }
+        IdOrden:          { type: string, format: uuid }
+        IdTipoPaquete:    { type: string, format: uuid }
+        IdTransportista:  { type: string, format: uuid }
+        IdTipoEnvio:      { type: string, format: uuid }
+        IdEstadoEnvio:    { type: string, format: uuid }
+        TipoEnvioDesc:         { type: string }
+        TransportistaNombre:   { type: string }
+        EstadoEnvioDesc:       { type: string }
+        FechaCreacion:         { type: string, format: date-time }
+        FechaModificacion:     { type: string, format: date-time }
+    EnvioInput:
+      type: object
+      required: [CostoEnvio, IdOrden, IdTipoPaquete, IdTransportista, IdTipoEnvio, IdEstadoEnvio]
+      properties:
+        NumeroGuia:       { type: string, maxLength: 50 }
+        CostoEnvio:       { type: number }
+        Notas:            { type: string }
+        FechaEntregaReal: { type: string, format: date-time }
+        IdOrden:          { type: string, format: uuid }
+        IdTipoPaquete:    { type: string, format: uuid }
+        IdTransportista:  { type: string, format: uuid }
+        IdTipoEnvio:      { type: string, format: uuid }
+        IdEstadoEnvio:    { type: string, format: uuid }
+    CambioEstadoInput:
+      type: object
+      required: [IdEstadoEnvio]
+      properties:
+        IdEstadoEnvio:    { type: string, format: uuid }
+        FechaEntregaReal: { type: string, format: date-time }
+    RastreoEvento:
+      type: object
+      properties:
+        Id:             { type: string, format: uuid }
+        Descripcion:    { type: string }
+        Responsable:    { type: string }
+        FechaHora:      { type: string, format: date-time }
+        IdEnvio:        { type: string, format: uuid }
+        IdTipoRastreo:  { type: string, format: uuid }
+        IdEstadoEvento: { type: string, format: uuid }
+        TipoRastreoDesc:  { type: string }
+        EstadoEventoDesc: { type: string }
+    RastreoEventoInput:
+      type: object
+      required: [FechaHora, IdTipoRastreo, IdEstadoEvento]
+      properties:
+        Descripcion:    { type: string }
+        Responsable:    { type: string, maxLength: 60 }
+        FechaHora:      { type: string, format: date-time }
+        IdTipoRastreo:  { type: string, format: uuid }
+        IdEstadoEvento: { type: string, format: uuid }
+    Incidencia:
+      type: object
+      properties:
+        Id:                  { type: string, format: uuid }
+        Descripcion:         { type: string }
+        Resolucion:          { type: string }
+        IdEnvio:             { type: string, format: uuid }
+        IdTipoIncidencia:    { type: string, format: uuid }
+        IdEstadoIncidencia:  { type: string, format: uuid }
+        TipoIncidenciaDesc:    { type: string }
+        EstadoIncidenciaDesc:  { type: string }
+    IncidenciaInput:
+      type: object
+      required: [Descripcion, IdTipoIncidencia, IdEstadoIncidencia]
+      properties:
+        Descripcion:        { type: string }
+        IdTipoIncidencia:   { type: string, format: uuid }
+        IdEstadoIncidencia: { type: string, format: uuid }
+    ResolverIncidenciaInput:
+      type: object
+      required: [Resolucion, IdEstadoIncidencia]
+      properties:
+        Resolucion:         { type: string }
+        IdEstadoIncidencia: { type: string, format: uuid }
+
+paths:
+
+  # ── ENVÍOS ──────────────────────────────────────────────────
+  /envios:
+    get:
+      tags: [Envíos]
+      summary: Listar envíos
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: idEstado
+          schema: { type: string, format: uuid }
+        - in: query
+          name: idTransportista
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Lista de envíos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Envio' }
+    post:
+      tags: [Envíos]
+      summary: Crear envío
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvioInput' }
+      responses:
+        '201':
+          description: Envío creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envio' }
+        '400':
+          description: Validación fallida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /envios/{id}:
+    get:
+      tags: [Envíos]
+      summary: Obtener envío por ID
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Envío encontrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envio' }
+        '404':
+          description: No encontrado
+    put:
+      tags: [Envíos]
+      summary: Actualizar envío
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvioInput' }
+      responses:
+        '200':
+          description: Envío actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envio' }
+    delete:
+      tags: [Envíos]
+      summary: Cancelar envío (soft delete)
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Envío cancelado
+
+  /envios/{id}/estado:
+    patch:
+      tags: [Envíos]
+      summary: Cambiar estado del envío
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CambioEstadoInput' }
+      responses:
+        '200':
+          description: Estado actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envio' }
+
+  /envios/guia/{numeroGuia}:
+    get:
+      tags: [Envíos]
+      summary: Buscar envío por número de guía
+      parameters:
+        - name: numeroGuia
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Envío encontrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envio' }
+
+  # ── RASTREO ──────────────────────────────────────────────────
+  /envios/{idEnvio}/rastreo:
+    get:
+      tags: [Rastreo]
+      summary: Historial de rastreo de un envío
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+      responses:
+        '200':
+          description: Lista de eventos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RastreoEvento' }
+    post:
+      tags: [Rastreo]
+      summary: Registrar evento de rastreo
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RastreoEventoInput' }
+      responses:
+        '201':
+          description: Evento registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RastreoEvento' }
+
+  /envios/{idEnvio}/rastreo/{id}:
+    get:
+      tags: [Rastreo]
+      summary: Obtener evento de rastreo por ID
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Evento encontrado
+    delete:
+      tags: [Rastreo]
+      summary: Eliminar evento de rastreo
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Evento eliminado
+
+  # ── INCIDENCIAS ──────────────────────────────────────────────
+  /envios/{idEnvio}/incidencias:
+    get:
+      tags: [Incidencias]
+      summary: Incidencias de un envío
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+      responses:
+        '200':
+          description: Lista de incidencias
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Incidencia' }
+    post:
+      tags: [Incidencias]
+      summary: Abrir incidencia
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IncidenciaInput' }
+      responses:
+        '201':
+          description: Incidencia creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incidencia' }
+
+  /envios/{idEnvio}/incidencias/{id}:
+    get:
+      tags: [Incidencias]
+      summary: Obtener incidencia por ID
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Incidencia encontrada
+    delete:
+      tags: [Incidencias]
+      summary: Eliminar incidencia
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Incidencia eliminada
+
+  /envios/{idEnvio}/incidencias/{id}/resolver:
+    patch:
+      tags: [Incidencias]
+      summary: Resolver incidencia
+      parameters:
+        - $ref: '#/components/parameters/IdEnvioPath'
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolverIncidenciaInput' }
+      responses:
+        '200':
+          description: Incidencia resuelta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incidencia' }
+
+  # ── CATÁLOGOS ────────────────────────────────────────────────
+  /catalogos/estado-envio:
+    get:
+      tags: [Catálogos]
+      summary: Listar estados de envío
+      responses:
+        '200': { description: Lista }
+    post:
+      tags: [Catálogos]
+      summary: Crear estado de envío
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses:
+        '201': { description: Creado }
+
+  /catalogos/estado-envio/{id}:
+    get:
+      tags: [Catálogos]
+      summary: Obtener estado de envío
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK }, '404': { description: No encontrado } }
+    put:
+      tags: [Catálogos]
+      summary: Actualizar estado de envío
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      summary: Desactivar estado de envío
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/transportista:
+    get:
+      tags: [Catálogos]
+      summary: Listar transportistas
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear transportista
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Nombre, CodigoEmpresa]
+              properties:
+                Nombre:          { type: string }
+                CodigoEmpresa:   { type: string }
+                TelefonoSoporte: { type: string }
+                UrlRastreo:      { type: string }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/transportista/{id}:
+    get:
+      tags: [Catálogos]
+      summary: Obtener transportista
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      summary: Actualizar transportista
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Nombre:          { type: string }
+                TelefonoSoporte: { type: string }
+                UrlRastreo:      { type: string }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      summary: Desactivar transportista
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/tipo-envio:
+    get:
+      tags: [Catálogos]
+      summary: Listar tipos de envío
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear tipo de envío
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Descripcion, DiasEntrega, CostoBase]
+              properties:
+                Descripcion:        { type: string }
+                DiasEntrega:        { type: integer }
+                CostoBase:          { type: number }
+                EntregaGarantizada: { type: boolean }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/tipo-envio/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/tipo-paquete:
+    get:
+      tags: [Catálogos]
+      summary: Listar tipos de paquete
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear tipo de paquete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Descripcion, LargoCm, IdProductoOrden]
+              properties:
+                Descripcion:    { type: string }
+                LargoCm:        { type: number }
+                Fragil:         { type: boolean }
+                IdProductoOrden: { type: integer }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/tipo-paquete/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/tipo-rastreo:
+    get:
+      tags: [Catálogos]
+      summary: Listar tipos de rastreo
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear tipo de rastreo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/tipo-rastreo/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/tipo-incidencia:
+    get:
+      tags: [Catálogos]
+      summary: Listar tipos de incidencia
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear tipo de incidencia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/tipo-incidencia/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/estado-incidencia:
+    get:
+      tags: [Catálogos]
+      summary: Listar estados de incidencia
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear estado de incidencia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/estado-incidencia/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+
+  /catalogos/estado-evento:
+    get:
+      tags: [Catálogos]
+      summary: Listar estados de evento
+      responses: { '200': { description: Lista } }
+    post:
+      tags: [Catálogos]
+      summary: Crear estado de evento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '201': { description: Creado } }
+
+  /catalogos/estado-evento/{id}:
+    get:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
+    put:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CatalogoInput' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Catálogos]
+      parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+      responses: { '200': { description: OK } }
